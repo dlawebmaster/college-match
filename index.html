@@ -255,6 +255,16 @@
     .result{grid-template-columns:1fr;}
     .result .amount-col{text-align:left;}
   }
+  .result a.apply{margin-right:20px;}
+
+  .toolbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:0 0 14px;font-family:'IBM Plex Mono',monospace;font-size:12px;color:#5d5846;}
+  .toolbar label{display:flex;gap:6px;align-items:center;cursor:pointer;}
+  .toolbar select{font:inherit;padding:5px 8px;border:1px solid var(--line);background:#fff;color:var(--ink);}
+  .toolbar .tb-btn{font:inherit;padding:5px 10px;border:1px solid var(--ledger);background:#fff;color:var(--ledger);cursor:pointer;}
+  .toolbar .tb-btn.on{background:var(--ledger);color:#fff;}
+  .save-btn{font-family:'IBM Plex Mono',monospace;font-size:12px;margin-top:10px;margin-left:14px;padding:4px 10px;border:1px solid var(--ledger);background:#fff;color:var(--ledger);cursor:pointer;}
+  .save-btn.on{background:var(--ledger);color:#fff;}
+  .tag-expired{color:#8a8270;}
 </style>
 </head>
 <body>
@@ -288,7 +298,7 @@
     <div class="modes">
       <button class="active" data-mode="match" id="modeMatchBtn">Match me</button>
       <button data-mode="browse" id="modeBrowseBtn">Browse all</button>
-      <button data-mode="admin" id="modeAdminBtn" style="margin-left:auto;">+ Add scholarship</button>
+      <button data-mode="admin" id="modeAdminBtn" style="margin-left:auto;display:none;" hidden>+ Add scholarship</button>
     </div>
 
     <div class="profile-box" id="matchPanel">
@@ -352,7 +362,6 @@
             <option value="">All</option>
             <option value="national">National</option>
             <option value="state">State</option>
-            <option value="international">International</option>
           </select>
         </div>
         <div class="field">
@@ -421,12 +430,25 @@
       <p id="adminStatus" style="font-family:'IBM Plex Mono',monospace;font-size:12px;margin-top:10px;"></p>
     </div>
 
+    <div id="dataBanner"></div>
+    <div class="toolbar" id="toolbar">
+      <label><input type="checkbox" id="hideExpired" checked> Hide expired</label>
+      <label>Sort
+        <select id="sortBy">
+          <option value="best">Best match / soonest deadline</option>
+          <option value="deadline">Deadline: soonest first</option>
+          <option value="amount">Amount: highest first</option>
+          <option value="name">Name: A–Z</option>
+        </select>
+      </label>
+      <button type="button" class="tb-btn" id="savedBtn">★ Saved (0)</button>
+    </div>
     <p class="count-line" id="countLine"></p>
     <div id="results"></div>
   </section>
 
   <footer>
-    <p style="margin:0 0 12px;">Data will be used and displayed on a scholarship-search website built for students to find financial aid opportunities. The site lets a student enter their GPA, major, state, and education level, and returns matching scholarships from CareerOneStop's Scholarship Finder alongside a small set of independently-curated listings. Results are displayed publicly on the site's search/browse pages — showing scholarship name, amount, deadline, and a link to the sponsor's official application page. Data will not be sold, resold, or used for any purpose other than helping students discover scholarships they may be eligible for.</p>
+    <p style="margin:0 0 12px;">Data will be used and displayed on a scholarship-search website built for students to find financial aid opportunities. The site lets a student enter their GPA, major, state, and education level, and returns matching scholarships from CareerOneStop's Scholarship Finder alongside a small set of independently-curated listings. Results are displayed publicly on the site's search/browse pages — showing scholarship name, amount, deadline, and a link to the scholarship's listing and, where available, its official application page. Data will not be sold, resold, or used for any purpose other than helping students discover scholarships they may be eligible for.</p>
     <p style="margin:0;">Information provided under license by Gale Group, Inc., a part of Cengage Learning, Inc. All Rights Reserved. Some information provided by CareerOneStop, sponsored by the U.S. Department of Labor, Employment and Training Administration.</p>
   </footer>
 </div>
@@ -435,26 +457,72 @@
 // ---- Supabase connection ----
 const SUPABASE_URL = "https://atppxwemihizteogcuud.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0cHB4d2VtaWhpenRlb2djdXVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUzNDk5ODcsImV4cCI6MjEwMDkyNTk4N30.ybIkbng_hoYiiJcwC2qemm6JIvPq3TCfzjCxIekq4Ws";
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Some hosts/previews relay fetch() through postMessage, which can't copy the Headers
+// object supabase-js passes. Converting to a plain object keeps the page working there too.
+function plainHeadersFetch(input, init){
+  init = init || {};
+  const h = {};
+  if(init.headers){
+    if(typeof init.headers.forEach === "function") init.headers.forEach((v,k)=>{ h[k] = v; });
+    else Object.assign(h, init.headers);
+  }
+  return fetch(input, Object.assign({}, init, { headers: h }));
+}
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: plainHeadersFetch } });
 
-let LIVE_DATA = [];  // populated from Supabase on load; falls back to SAMPLE if the fetch fails
+let LIVE_DATA = [];
+let DATA_SOURCE = "loading";   // "live" | "empty" | "error"
+let LOAD_ERROR = "";
 
 async function loadScholarships(){
   try{
-    const { data, error } = await sb.from('scholarships').select('*').order('deadline', { ascending: true });
-    if(error) throw error;
-    if(data && data.length){
-      LIVE_DATA = data;
-      return data;
+    // Supabase returns at most 1,000 rows per request, so page through the table.
+    const PAGE = 1000;
+    let all = [];
+    for(let from = 0; ; from += PAGE){
+      const { data, error } = await sb.from('scholarships').select('*')
+        .order('deadline', { ascending: true, nullsFirst: false })
+        .order('name', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + PAGE - 1);
+      if(error) throw error;
+      all = all.concat(data || []);
+      if(!data || data.length < PAGE) break;
     }
-    // table exists but is empty — fall back to sample so the demo isn't blank
-    LIVE_DATA = SAMPLE;
-    return SAMPLE;
+    if(all.length){
+      LIVE_DATA = all;
+      DATA_SOURCE = "live";
+      return all;
+    }
+    LIVE_DATA = [];
+    DATA_SOURCE = "empty";
+    return [];
   }catch(err){
-    console.warn("Supabase fetch failed, using sample data:", err.message);
-    LIVE_DATA = SAMPLE;
-    return SAMPLE;
+    LOAD_ERROR = (err && err.message) ? err.message : String(err);
+    console.warn("Supabase fetch failed:", LOAD_ERROR);
+    LIVE_DATA = [];
+    DATA_SOURCE = "error";
+    return [];
   }
+}
+
+function escapeHtml(v){
+  return String(v == null ? "" : v)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function safeUrl(u){
+  return /^https?:\/\//i.test(u || "") ? escapeHtml(u) : "#";
+}
+
+function updateBanner(){
+  const el = document.getElementById("dataBanner");
+  if(!el) return;
+  if(DATA_SOURCE === "live" || DATA_SOURCE === "loading"){ el.innerHTML = ""; return; }
+  const msg = DATA_SOURCE === "empty"
+    ? "The scholarship database returned no rows right now. Please try again in a few minutes."
+    : "Couldn't load the scholarship database right now (" + escapeHtml(LOAD_ERROR) + "). Please refresh in a minute.";
+  el.innerHTML = '<div style="border:1px solid var(--coral);color:var(--coral);padding:12px 14px;margin-bottom:16px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;">' + msg + '</div>';
 }
 
 // ---- Sample dataset (offline fallback only — real data lives in Supabase) ----
@@ -502,45 +570,203 @@ function fmtAmount(min,max){
   return "$"+min.toLocaleString()+" – $"+max.toLocaleString();
 }
 
-function renderResults(list){
-  const el = document.getElementById("results");
-  const count = document.getElementById("countLine");
-  count.textContent = list.length + (list.length===1 ? " match" : " matches");
-  if(list.length===0){
-    el.innerHTML = '<div class="empty">No scholarships matched. Try loosening a filter — a lower GPA floor or removing the state usually opens things up.</div>';
-    return;
+function linkRow(s){
+  const url = s.application_url || "";
+  const links = [];
+  if(/^https?:\/\//i.test(url)){
+    if(/find-scholarships-detail\.aspx/i.test(url)){
+      links.push(['CareerOneStop listing →', url]);
+    } else if(/careeronestop\.org/i.test(url)){
+      links.push(['Search CareerOneStop →', url]);
+    } else {
+      links.push(['Official application page →', url]);
+    }
   }
-  el.innerHTML = list.map(s=>`
-    <div class="result">
-      <div>
-        <h3>${s.name}</h3>
-        <div class="meta">
-          <span>${s.scope.toUpperCase()}${s.eligible_states && s.eligible_states.length ? " · "+s.eligible_states.join(", ") : ""}</span>
-          ${s.award_type && s.award_type.length ? `<span>${s.award_type.join(" / ")}</span>` : ''}
-          <span class="${isSoon(s.deadline)?'deadline-soon':''}">Due ${fmtDeadline(s.deadline)}</span>
-          ${s.min_gpa ? `<span>Min GPA ${s.min_gpa}</span>` : ''}
-        </div>
-        <p class="desc">${s.description}</p>
-        <a class="apply" href="${s.application_url}">View details →</a>
-      </div>
-      <div class="amount-col">${fmtAmount(s.amount_min,s.amount_max)}</div>
-    </div>
-  `).join("");
+  const nm = s.name || "";
+  const q = encodeURIComponent(nm + (/scholarship|fellowship|grant|award|prize|loan/i.test(nm) ? "" : " scholarship") + " apply");
+  links.push(['Search the web for this award →', 'https://www.google.com/search?q=' + q]);
+  return links.map(l => '<a class="apply" href="' + escapeHtml(l[1]) + '" target="_blank" rel="noopener">' + escapeHtml(l[0]) + '</a>').join("");
 }
 
-// naive free-text -> filter extraction (stand-in for the real Claude API call)
-function parseBio(text){
-  const out = {};
-  const gpaMatch = text.match(/(\d\.\d{1,2})\s*gpa/i);
-  if(gpaMatch) out.gpa = parseFloat(gpaMatch[1]);
-  const stateMatch = STATES.find(s => s && new RegExp("\\b"+s+"\\b").test(text));
-  if(stateMatch) out.state = stateMatch;
-  const majors = ["nursing","pharmacy","engineering","business","education","biology","psychology"];
-  const majorMatch = majors.find(m => text.toLowerCase().includes(m));
-  if(majorMatch) out.major = majorMatch;
-  if(/first.?gen/i.test(text)) out.first_gen = true;
+let BASE_LIST = [];        // results of the last search, before expired/sort/saved view
+let BASE_RANKED = false;   // true when BASE_LIST is already ordered by relevance
+let MATCH_NOTE = "";
+let SHOW_SAVED = false;
+let RENDER_LIMIT = 100;
+const RENDER_STEP = 100;
+
+// ---- saved scholarships (kept in this browser only) ----
+let SAVED = new Set();
+try{ SAVED = new Set(JSON.parse(localStorage.getItem("sf_saved") || "[]")); }catch(e){ SAVED = new Set(); }
+function saveSaved(){ try{ localStorage.setItem("sf_saved", JSON.stringify([...SAVED])); }catch(e){} }
+function keyOf(s){ return String(s.id != null ? s.id : s.name); }
+function updateSavedBtn(){
+  const b = document.getElementById("savedBtn");
+  if(!b) return;
+  b.textContent = "★ Saved (" + SAVED.size + ")";
+  b.classList.toggle("on", SHOW_SAVED);
+}
+
+function todayStr(){
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+}
+function isExpired(s){ return !!(s.deadline && s.deadline < todayStr()); }
+
+function sortList(list){
+  const mode = document.getElementById("sortBy").value;
+  const arr = list.slice();
+  const dl = s => s.deadline || "9999-12-31";
+  if(mode === "deadline" || (mode === "best" && !BASE_RANKED)){
+    // upcoming first (soonest), undated after dated, expired last
+    const t = todayStr();
+    arr.sort((x,y)=>{
+      const ex = (isExpired(x)?1:0) - (isExpired(y)?1:0);
+      if(ex) return ex;
+      return dl(x) < dl(y) ? -1 : dl(x) > dl(y) ? 1 : 0;
+    });
+  } else if(mode === "amount"){
+    arr.sort((x,y)=> (y.amount_max||y.amount_min||0) - (x.amount_max||x.amount_min||0));
+  } else if(mode === "name"){
+    arr.sort((x,y)=> String(x.name||"").localeCompare(String(y.name||"")));
+  }
+  return arr;
+}
+
+function renderResults(list, keepLimit){
+  // list = fresh search results
+  BASE_LIST = list;
+  if(!keepLimit) RENDER_LIMIT = RENDER_STEP;
+  refresh(keepLimit);
+}
+
+function refresh(keepLimit){
+  if(!keepLimit) RENDER_LIMIT = RENDER_STEP;
+  updateSavedBtn();
+  const el = document.getElementById("results");
+  const count = document.getElementById("countLine");
+  let list = SHOW_SAVED ? LIVE_DATA.filter(s=>SAVED.has(keyOf(s))) : BASE_LIST;
+  const hide = document.getElementById("hideExpired").checked;
+  const hiddenN = hide ? list.filter(isExpired).length : 0;
+  if(hide) list = list.filter(s=>!isExpired(s));
+  list = sortList(list);
+  const n = list.length;
+  let line = (SHOW_SAVED ? "Saved: " : (MATCH_NOTE || "")) + n.toLocaleString() + (n===1 ? " match" : " matches");
+  if(n > RENDER_LIMIT) line += " (showing first " + RENDER_LIMIT + ")";
+  if(hiddenN) line += " · " + hiddenN.toLocaleString() + " past-deadline hidden";
+  count.textContent = line;
+  if(n===0){
+    el.innerHTML = '<div class="empty">' + (SHOW_SAVED
+      ? 'Nothing saved yet. Tap “☆ Save” on any scholarship to keep it here.'
+      : (hiddenN ? 'Everything that matched has a deadline that already passed. Untick “Hide expired” to see them, or loosen a filter.'
+                 : 'No scholarships matched. Try loosening a filter — a lower GPA floor or removing the state usually opens things up.')) + '</div>';
+    return;
+  }
+  const shown = list.slice(0, RENDER_LIMIT);
+  el.innerHTML = shown.map(s=>{
+    const k = keyOf(s), saved = SAVED.has(k);
+    return `
+    <div class="result">
+      <div>
+        <h3>${escapeHtml(s.name)}</h3>
+        <div class="meta">
+          <span>${escapeHtml((s.scope||"national").toUpperCase())}${s.eligible_states && s.eligible_states.length ? " · "+escapeHtml(s.eligible_states.join(", ")) : ""}</span>
+          ${s.award_type && s.award_type.length ? `<span>${escapeHtml(s.award_type.join(" / "))}</span>` : ''}
+          <span class="${isSoon(s.deadline)?'deadline-soon':''}${isExpired(s)?' tag-expired':''}">${isExpired(s)?'Closed ':'Due '}${fmtDeadline(s.deadline)}</span>
+          ${s.min_gpa ? `<span>Min GPA ${escapeHtml(s.min_gpa)}</span>` : ''}
+        </div>
+        <p class="desc">${escapeHtml(s.description)}</p>
+        ${linkRow(s)}<button type="button" class="save-btn${saved?' on':''}" data-key="${escapeHtml(k)}">${saved?'★ Saved':'☆ Save'}</button>
+      </div>
+      <div class="amount-col">${fmtAmount(s.amount_min,s.amount_max)}</div>
+    </div>`;
+  }).join("") + (n > RENDER_LIMIT
+    ? `<div style="padding:24px 0;text-align:center;"><button class="run-btn" id="showMoreBtn" type="button">Show more (${(n-RENDER_LIMIT).toLocaleString()} remaining)</button></div>`
+    : "");
+  const btn = document.getElementById("showMoreBtn");
+  if(btn) btn.addEventListener("click", ()=>{ RENDER_LIMIT += RENDER_STEP; refresh(true); });
+}
+
+document.getElementById("results").addEventListener("click", e=>{
+  const b = e.target.closest && e.target.closest(".save-btn");
+  if(!b) return;
+  const k = b.getAttribute("data-key");
+  if(SAVED.has(k)) SAVED.delete(k); else SAVED.add(k);
+  saveSaved();
+  if(SHOW_SAVED) refresh(true);
+  else { const on = SAVED.has(k); b.classList.toggle("on", on); b.textContent = on ? "★ Saved" : "☆ Save"; updateSavedBtn(); }
+});
+document.getElementById("hideExpired").addEventListener("change", ()=>refresh());
+document.getElementById("sortBy").addEventListener("change", ()=>refresh());
+document.getElementById("savedBtn").addEventListener("click", ()=>{
+  SHOW_SAVED = !SHOW_SAVED;
+  refresh();
+  if(SHOW_SAVED) document.getElementById("results").scrollIntoView({behavior:"smooth", block:"start"});
+});
+
+const STATE_NAMES = {"alabama":"AL","alaska":"AK","arizona":"AZ","arkansas":"AR","california":"CA","colorado":"CO","connecticut":"CT","delaware":"DE","florida":"FL","georgia":"GA","hawaii":"HI","idaho":"ID","illinois":"IL","indiana":"IN","iowa":"IA","kansas":"KS","kentucky":"KY","louisiana":"LA","maine":"ME","maryland":"MD","massachusetts":"MA","michigan":"MI","minnesota":"MN","mississippi":"MS","missouri":"MO","montana":"MT","nebraska":"NE","nevada":"NV","new hampshire":"NH","new jersey":"NJ","new mexico":"NM","new york":"NY","north carolina":"NC","north dakota":"ND","ohio":"OH","oklahoma":"OK","oregon":"OR","pennsylvania":"PA","rhode island":"RI","south carolina":"SC","south dakota":"SD","tennessee":"TN","texas":"TX","utah":"UT","vermont":"VT","virginia":"VA","washington":"WA","west virginia":"WV","wisconsin":"WI","wyoming":"WY"};
+const BIO_STOP = new Set("i am a an the and or of in at to for my me im i'm is are was be with from on as it this that who have has had student major majors studying study want looking scholarship scholarships college university school senior junior sophomore freshman year gpa high undergrad undergraduate graduate grad currently going plan planning interested about get find any some more very really also like love work working".split(" "));
+
+// related words, so "designer" also finds art / visual / communication awards, etc.
+const SYNONYMS = {
+  design:["art","graphic","visual","creative","fine art","communication","media","illustrat","architect"],
+  graphic:["design","art","visual","media","communication"],
+  art:["design","creative","fine art","visual","museum"],
+  nurs:["health","medical","healthcare","clinical"],
+  doctor:["medic","pre-med","physician","health"],
+  medic:["health","physician","pre-med","nurs","pharmac"],
+  engineer:["stem","technology","science","math"],
+  comput:["technology","software","stem","cyber","information","data","engineer"],
+  program:["computer","software","technology","stem","coding"],
+  cod:["computer","software","technology","stem"],
+  teach:["educat","school","classroom"],
+  educat:["teach","school"],
+  writ:["journalis","english","communication","literature","media"],
+  journalis:["writ","media","communication","broadcast"],
+  business:["entrepreneur","management","finance","account","marketing"],
+  entrepreneur:["business","small business","startup"],
+  law:["legal","attorney","pre-law","justice"],
+  music:["band","choir","perform","arts"],
+  athlet:["sport","team","coach"],
+  veteran:["military","service","armed forces"],
+  military:["veteran","service","armed forces","rotc"],
+  scien:["stem","research","biolog","chemis","physic"],
+  biolog:["life science","science","stem","research","health"],
+  psycholog:["social science","mental health","counsel","behavior"],
+  agricult:["farm","rural","food","ffa","4-h"],
+  film:["media","video","broadcast","communication","arts"],
+  photograph:["art","visual","media","design"],
+  accountant:["account","finance","business"],
+  pharmac:["health","medic","science"],
+  social:["human services","counsel","community","public service"]
+};
+function expandTerm(stem){
+  const out = [];
+  Object.keys(SYNONYMS).forEach(k=>{ if(stem.startsWith(k) || k.startsWith(stem)) SYNONYMS[k].forEach(x=>out.push(x)); });
   return out;
 }
+
+// naive free-text -> filter extraction (stand-in for a real AI call)
+function parseBio(text){
+  const out = {};
+  const low = text.toLowerCase();
+  const gpaMatch = text.match(/(\d\.\d{1,2})\s*gpa/i) || text.match(/gpa\s*(?:of|is|:)?\s*(\d\.\d{1,2})/i);
+  if(gpaMatch) out.gpa = parseFloat(gpaMatch[1]);
+  const full = Object.keys(STATE_NAMES).sort((x,y)=>y.length-x.length).find(n => new RegExp("\\b"+n+"\\b").test(low));
+  if(full) out.state = STATE_NAMES[full];
+  else {
+    const stateMatch = STATES.find(s => s && new RegExp("\\b"+s+"\\b").test(text));
+    if(stateMatch) out.state = stateMatch;
+  }
+  const majors = ["nursing","pharmacy","engineering","business","education","biology","psychology"];
+  const majorMatch = majors.find(m => low.includes(m));
+  if(majorMatch) out.major = majorMatch;
+  if(/first.?gen/i.test(text)) out.first_gen = true;
+  out.terms = (low.match(/[a-z][a-z'-]{2,}/g) || []).filter(w => !BIO_STOP.has(w) && !STATE_NAMES[w] && w!==out.major && w!=="texas");
+  return out;
+}
+
+function termStem(w){ return w.replace(/(ers|er|ing|ists|ist|ors|or|s)$/,"").replace(/(.)\1$/,"$1") || w; }
 
 function runMatch(){
   const bioText = document.getElementById("bio").value;
@@ -551,6 +777,7 @@ function runMatch(){
   const level = document.getElementById("level").value;
   const keyword = document.getElementById("keyword").value.trim().toLowerCase();
   const awardType = document.getElementById("awardType").value;
+  const stems = (parsed.terms || []).map(termStem).filter(t => t.length>=3);
 
   const filtered = LIVE_DATA.filter(s=>{
     const majors = s.majors || [];
@@ -567,7 +794,26 @@ function runMatch(){
     }
     return true;
   });
-  renderResults(filtered);
+
+  SHOW_SAVED = false;
+  let ranked = filtered, note = "";
+  BASE_RANKED = false;
+  if(stems.length){
+    const syn = []; stems.forEach(t=>expandTerm(t).forEach(x=>{ if(!stems.includes(x) && !syn.includes(x)) syn.push(x); }));
+    const scored = filtered.map(s=>{
+      const hay = ((s.name||"")+" "+(s.description||"")+" "+((s.majors||[]).join(" "))).toLowerCase();
+      let score = 0;
+      stems.forEach(t=>{ if(hay.includes(t)) score += 3; });
+      syn.forEach(t=>{ if(hay.includes(t)) score += 1; });
+      return {s, score};
+    });
+    const hits = scored.filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.s);
+    if(hits.length){ ranked = hits; BASE_RANKED = true; note = "Matched on " + stems.join(", ") + (syn.length ? " + related fields" : "") + ": "; }
+    else { note = "No awards mention “" + stems.join(", ") + "” — showing everything that fits your other filters: "; }
+  }
+  MATCH_NOTE = note;
+  renderResults(ranked);
+  document.getElementById("results").scrollIntoView({behavior:"smooth", block:"start"});
 }
 
 function runBrowse(){
@@ -594,7 +840,9 @@ function runBrowse(){
     }
     return true;
   });
+  SHOW_SAVED = false; BASE_RANKED = false; MATCH_NOTE = "";
   renderResults(filtered);
+  document.getElementById("results").scrollIntoView({behavior:"smooth", block:"start"});
 }
 
 async function submitScholarship(){
@@ -639,6 +887,7 @@ async function submitScholarship(){
     document.getElementById(id).value = "";
   });
   await loadScholarships();
+  updateBanner();
 }
 
 document.getElementById("runMatch").addEventListener("click", runMatch);
@@ -652,8 +901,10 @@ function setMode(mode){
   document.getElementById("matchPanel").style.display = mode==="match" ? "block" : "none";
   document.getElementById("browsePanel").style.display = mode==="browse" ? "block" : "none";
   document.getElementById("adminPanel").style.display = mode==="admin" ? "block" : "none";
+  SHOW_SAVED = false; BASE_LIST = []; BASE_RANKED = false; MATCH_NOTE = "";
   document.getElementById("results").innerHTML = "";
   document.getElementById("countLine").textContent = "";
+  updateSavedBtn();
 }
 document.getElementById("modeMatchBtn").addEventListener("click", ()=>setMode("match"));
 document.getElementById("modeBrowseBtn").addEventListener("click", ()=>setMode("browse"));
@@ -661,7 +912,10 @@ document.getElementById("modeAdminBtn").addEventListener("click", ()=>setMode("a
 
 // load real data from Supabase on start, then show it in Browse-all style
 (async function init(){
+  document.getElementById("countLine").textContent = "Loading scholarships…";
   const data = await loadScholarships();
+  updateBanner();
+  BASE_RANKED = false; MATCH_NOTE = "";
   renderResults(data);
 })();
 </script>
