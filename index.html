@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ledger — Scholarship Finder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <style>
   :root{
@@ -32,7 +32,7 @@
     padding:56px 0 40px;
   }
   .eyebrow{
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:12px;
     letter-spacing:.12em;
     text-transform:uppercase;
@@ -40,7 +40,7 @@
     margin:0 0 14px;
   }
   h1{
-    font-family:'Fraunces',serif;
+    font-family:'Poppins','Inter',sans-serif;
     font-weight:600;
     font-size:clamp(34px,5vw,54px);
     line-height:1.05;
@@ -72,7 +72,7 @@
     max-width:640px;
   }
   .award-slip .label{
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:11px;
     text-transform:uppercase;
     letter-spacing:.1em;
@@ -80,7 +80,7 @@
     margin-bottom:4px;
   }
   .award-slip .amount{
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:26px;
     color:var(--ledger);
     font-weight:500;
@@ -96,7 +96,7 @@
     border-bottom:1px solid var(--line);
   }
   .modes button{
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:13px;
     letter-spacing:.03em;
     background:none;
@@ -121,7 +121,7 @@
   }
   .profile-box label{
     display:block;
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:11px;
     text-transform:uppercase;
     letter-spacing:.08em;
@@ -167,7 +167,7 @@
     background:var(--ledger);
     color:var(--paper);
     border:none;
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:13px;
     letter-spacing:.05em;
     text-transform:uppercase;
@@ -178,7 +178,7 @@
   .run-btn:hover{background:#243c30;}
 
   .count-line{
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:12px;
     color:#7a7362;
     margin:0 0 16px;
@@ -194,13 +194,13 @@
   }
   .result:first-child{border-top:1px solid var(--line);}
   .result h3{
-    font-family:'Fraunces',serif;
+    font-family:'Poppins','Inter',sans-serif;
     font-weight:600;
     font-size:19px;
     margin:0 0 6px;
   }
   .result .meta{
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:12px;
     color:#6b6553;
     display:flex;
@@ -217,7 +217,7 @@
   }
   .result .amount-col{
     text-align:right;
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:20px;
     color:var(--gold);
     white-space:nowrap;
@@ -225,7 +225,7 @@
   .result a.apply{
     display:inline-block;
     margin-top:8px;
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:12px;
     text-transform:uppercase;
     letter-spacing:.05em;
@@ -238,14 +238,14 @@
     text-align:center;
     padding:60px 20px;
     color:#8a8270;
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:13px;
   }
 
   footer{
     border-top:1px solid var(--line);
     padding:28px 0 44px;
-    font-family:'IBM Plex Mono',monospace;
+    font-family:'Inter',sans-serif;
     font-size:12px;
     color:#8a8270;
   }
@@ -257,32 +257,32 @@
   }
   .result a.apply{margin-right:20px;}
 
-  .toolbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:0 0 14px;font-family:'IBM Plex Mono',monospace;font-size:12px;color:#5d5846;}
+  .toolbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:0 0 14px;font-family:'Inter',sans-serif;font-size:12px;color:#5d5846;}
   .toolbar label{display:flex;gap:6px;align-items:center;cursor:pointer;}
   .toolbar select{font:inherit;padding:5px 8px;border:1px solid var(--line);background:#fff;color:var(--ink);}
   .toolbar .tb-btn{font:inherit;padding:5px 10px;border:1px solid var(--ledger);background:#fff;color:var(--ledger);cursor:pointer;}
   .toolbar .tb-btn.on{background:var(--ledger);color:#fff;}
-  .save-btn{font-family:'IBM Plex Mono',monospace;font-size:12px;margin-top:10px;margin-left:14px;padding:4px 10px;border:1px solid var(--ledger);background:#fff;color:var(--ledger);cursor:pointer;}
+  .save-btn{font-family:'Inter',sans-serif;font-size:12px;margin-top:10px;margin-left:14px;padding:4px 10px;border:1px solid var(--ledger);background:#fff;color:var(--ledger);cursor:pointer;}
   .save-btn.on{background:var(--ledger);color:#fff;}
   .tag-expired{color:#8a8270;}
 
-  .tier{font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ledger);margin:28px 0 4px;padding-top:12px;border-top:2px solid var(--ledger);}
-  .why{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:11px;padding:2px 7px;margin:6px 6px 0 0;border:1px solid var(--ledger);color:var(--ledger);background:#eef3ee;}
+  .tier{font-family:'Inter',sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ledger);margin:28px 0 4px;padding-top:12px;border-top:2px solid var(--ledger);}
+  .why{display:inline-block;font-family:'Inter',sans-serif;font-size:11px;padding:2px 7px;margin:6px 6px 0 0;border:1px solid var(--ledger);color:var(--ledger);background:#eef3ee;}
   .why.warn{border-color:var(--coral);color:var(--coral);background:#fbefea;}
   .chk-row{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px;font-size:13px;}
-  .chk-row label{display:flex;gap:6px;align-items:center;font-family:'IBM Plex Mono',monospace;font-size:12px;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer;}
-  .applied{font-family:'IBM Plex Mono',monospace;font-size:12px;color:#5d5846;margin:-6px 0 14px;line-height:1.6;}
+  .chk-row label{display:flex;gap:6px;align-items:center;font-family:'Inter',sans-serif;font-size:12px;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer;}
+  .applied{font-family:'Inter',sans-serif;font-size:12px;color:#5d5846;margin:-6px 0 14px;line-height:1.6;}
 
   .soon-list{margin-top:14px;display:grid;gap:8px;}
   .soon-item{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border:1px solid var(--line);background:#fff;padding:10px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);}
   .soon-item:hover{border-color:var(--ledger);}
   .soon-item b{font-weight:600;}
-  .soon-item span{font-family:'IBM Plex Mono',monospace;font-size:12px;color:#5d5846;white-space:nowrap;}
-  .soon-h{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8270;margin:18px 0 0;}
+  .soon-item span{font-family:'Inter',sans-serif;font-size:12px;color:#5d5846;white-space:nowrap;}
+  .soon-h{font-family:'Inter',sans-serif;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8270;margin:18px 0 0;}
 
   .steps{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
   .steps li{border-top:2px solid var(--ledger);padding:10px 4px 0;}
-  .steps b{display:block;font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ledger);margin-bottom:4px;}
+  .steps b{display:block;font-family:'Inter',sans-serif;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ledger);margin-bottom:4px;}
   .steps span{font-size:14px;line-height:1.45;color:#4a4636;}
   #heroStats:empty{display:none;}
   #heroStats{margin-top:20px;}
@@ -460,7 +460,7 @@
         <div class="field"><label>Application URL</label><input type="text" id="a_url" placeholder="https://..."></div>
       </div>
       <button class="run-btn" id="submitScholarship">Save to database</button>
-      <p id="adminStatus" style="font-family:'IBM Plex Mono',monospace;font-size:12px;margin-top:10px;"></p>
+      <p id="adminStatus" style="font-family:'Inter',sans-serif;font-size:12px;margin-top:10px;"></p>
     </div>
 
     <div id="dataBanner"></div>
@@ -578,7 +578,7 @@ function updateBanner(){
   const msg = DATA_SOURCE === "empty"
     ? "The scholarship database returned no rows right now. Please try again in a few minutes."
     : "Couldn't load the scholarship database right now (" + escapeHtml(LOAD_ERROR) + "). Please refresh in a minute.";
-  el.innerHTML = '<div style="border:1px solid var(--coral);color:var(--coral);padding:12px 14px;margin-bottom:16px;font-family:\'IBM Plex Mono\',monospace;font-size:12px;">' + msg + '</div>';
+  el.innerHTML = '<div style="border:1px solid var(--coral);color:var(--coral);padding:12px 14px;margin-bottom:16px;font-family:\'Inter\',sans-serif;font-size:12px;">' + msg + '</div>';
 }
 
 // ---- Sample dataset (offline fallback only — real data lives in Supabase) ----
