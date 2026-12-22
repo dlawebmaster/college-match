@@ -320,9 +320,6 @@
     </div>
 
     <div class="profile-box" id="matchPanel">
-      <label for="bio">Describe yourself — GPA, major, state, year, anything relevant</label>
-      <textarea id="bio" placeholder="e.g. I'm a junior in Texas, 3.6 GPA, studying nursing, first-generation college student."></textarea>
-
       <div class="filter-grid">
         <div class="field">
           <label for="gpa">Your GPA</label>
@@ -354,6 +351,10 @@
         </div>
       </div>
       <div class="field" style="margin-top:14px;">
+        <label for="bio">Describe your interests — what you like, what you want to study or do, activities and goals</label>
+        <textarea id="bio" placeholder="e.g. I love robotics and building drones, I'm in the marching band, and I want to be an aerospace engineer."></textarea>
+      </div>
+      <div class="field" style="margin-top:14px;">
         <label>Level of study (tick all that apply)</label>
         <div class="chk-row" id="levelChecks">
           <label><input type="checkbox" value="high_school"> High school</label>
@@ -375,6 +376,7 @@
           <label><input type="checkbox" value="native"> Native American / Pacific Islander</label>
           <label><input type="checkbox" value="asian"> Asian American</label>
           <label><input type="checkbox" value="veteran"> Military / veteran family</label>
+          <label><input type="checkbox" value="lgbtq"> LGBTQ+</label>
           <label><input type="checkbox" value="disability"> Student with a disability</label>
         </div>
       </div>
@@ -706,10 +708,11 @@ const GROUP_RE = {
   asian:    /\b(asian american|asian[- ]pacific|aapi|asian students?)/,
   veteran:  /\b(veterans?\b|military|armed forces|service ?members?|rotc|national guard|children of (fallen|deceased))/,
   firstgen: /\b(first[- ]generation|first[- ]gen)/,
+  lgbtq:    /\b(lgbt|lgbtq|lgbtqia|gay (men|students?|youth|and lesbian)|lesbian|bisexual|transgender|queer|two[- ]spirit)/,
   disability:/\b(disabilit|disabled|deaf|hard of hearing|blind|visually impaired)/,
   minority: /\b(minorit|underrepresented|people of color)/
 };
-const GROUP_LABEL = {woman:"women",man:"men",black:"Black / African American students",hispanic:"Hispanic / Latino students",native:"Native American / Pacific Islander students",asian:"Asian American students",veteran:"military / veteran families",firstgen:"first-generation students",disability:"students with disabilities",minority:"underrepresented students"};
+const GROUP_LABEL = {woman:"women",man:"men",black:"Black / African American students",hispanic:"Hispanic / Latino students",native:"Native American / Pacific Islander students",asian:"Asian American students",veteran:"military / veteran families",firstgen:"first-generation students",lgbtq:"LGBTQ+ students",disability:"students with disabilities",minority:"underrepresented students"};
 const RACE_IDS = ["black","hispanic","native","asian"];
 
 function prep(s){
