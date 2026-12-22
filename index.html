@@ -649,14 +649,15 @@ function isSoon(d){
   return diff > 0 && diff < 1000*60*60*24*45; // within 45 days
 }
 function fmtAmount(min,max){
-  if(min == null && max == null) return "See sponsor for amount";
-  min = min ?? max;
-  max = max ?? min;
-  if(max > min && min < 100) return "Up to $" + max.toLocaleString();
-  if(min===max) return "$"+min.toLocaleString();
-  return "$"+min.toLocaleString()+" – $"+max.toLocaleString();
+  const lo = (min != null && min >= 100) ? min : null;   // amounts under $100 are import mistakes (stray "$5", "$20")
+  const hi = (max != null && max >= 100) ? max : null;
+  if(lo == null && hi == null) return "See sponsor for amount";
+  if(lo == null) return "Up to $" + hi.toLocaleString();
+  if(hi == null || hi === lo) return "$" + lo.toLocaleString();
+  return "$" + lo.toLocaleString() + " – $" + hi.toLocaleString();
 }
 
+const SEED_VERIFIED_DATE = "2026-08-12";   // the import date stamped on every row; only later dates mean a person checked the award
 const REPORT_EMAIL = "";   // put an address here (for example scholarships@yourdomain.org) to show a "Report a problem" link on every award
 function reportLink(s){
   if(!REPORT_EMAIL) return "";
@@ -911,7 +912,7 @@ function refresh(keepLimit){
           <span>${escapeHtml((s.scope||"national").toUpperCase())}${s.eligible_states && s.eligible_states.length ? " · "+escapeHtml(s.eligible_states.join(", ")) : ""}</span>
           ${s.award_type && s.award_type.length ? `<span>${escapeHtml(s.award_type.join(" / "))}</span>` : ''}
           <span class="${isSoon(s.deadline)?'deadline-soon':''}${isExpired(s)?' tag-expired':''}">${isExpired(s)?'Closed ':'Due '}${fmtDeadline(s.deadline)}${isExpired(s) && s.recurring !== 'one_time' && s.deadline ? ' · usually reopens each year' : ''}</span>
-          ${s.last_verified_on ? `<span class="verified">✓ Checked ${fmtDeadline(s.last_verified_on)}</span>` : ''}
+          ${s.last_verified_on && s.last_verified_on > SEED_VERIFIED_DATE ? `<span class="verified">✓ Checked ${fmtDeadline(s.last_verified_on)}</span>` : ''}
           ${s.min_gpa ? `<span>Min GPA ${escapeHtml(s.min_gpa)}</span>` : ''}
         </div>
         <p class="desc">${escapeHtml(s.description)}</p>
