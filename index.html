@@ -266,6 +266,31 @@
   .save-btn.on{background:var(--ledger);color:#fff;}
   .tag-expired{color:#8a8270;}
 
+  .ai-box{border:1px solid var(--ledger);background:#fffdf6;padding:14px 16px;margin:0 0 18px;}
+  .ai-box h4{font-family:'Poppins','Inter',sans-serif;font-size:15px;margin:0 0 2px;}
+  .ai-box .ai-sub{font-size:12px;color:#5d5846;margin:0 0 10px;}
+  .ai-item{padding:10px 0;border-top:1px solid #e6dfcc;}
+  .ai-item b{font-weight:600;}
+  .ai-item .ai-why{font-size:13px;margin:3px 0 4px;}
+  .ai-item .ai-meta{font-size:12px;color:#5d5846;}
+  .verified{color:#2f6b3f;}
+  .cal-btn{margin-left:8px;}
+  .apply.rep{margin-left:12px;font-size:12px;opacity:.8;}
+  a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #1a5fb4;outline-offset:2px;}
+  #closeCustom label,#closeQuick{font-size:12px;}
+  @media (max-width:640px){
+    .toolbar{gap:10px;}
+    .toolbar select,.toolbar input[type=date]{max-width:100%;}
+    .save-btn,.tb-btn{padding:9px 14px;min-height:40px;}
+    .chk-row label{padding:6px 0;}
+    .result{grid-template-columns:1fr;}
+    .amount-col{text-align:left;order:-1;}
+  }
+  @media print{
+    header,.modes,.profile-box,#toolbar,#closingSoon,footer,.save-btn,.run-btn,#appliedLine,#dataBanner{display:none !important;}
+    .result{break-inside:avoid;border:1px solid #bbb;margin:0 0 10px;padding:10px;}
+    a.apply{color:#000;}
+  }
   .tier{font-family:'Inter',sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ledger);margin:28px 0 4px;padding-top:12px;border-top:2px solid var(--ledger);}
   .why{display:inline-block;font-family:'Inter',sans-serif;font-size:11px;padding:2px 7px;margin:6px 6px 0 0;border:1px solid var(--ledger);color:var(--ledger);background:#eef3ee;}
   .why.warn{border-color:var(--coral);color:var(--coral);background:#fbefea;}
@@ -465,7 +490,7 @@
 
     <div id="dataBanner"></div>
     <div class="toolbar" id="toolbar">
-      <label><input type="checkbox" id="hideExpired" checked> Hide expired</label>
+      <label><input type="checkbox" id="hideExpired" checked> Hide closed awards</label>
       <label>Sort
         <select id="sortBy">
           <option value="best">Best match / soonest deadline</option>
@@ -496,9 +521,14 @@
         <label>To <input type="date" id="closeTo"></label>
       </span>
       <button type="button" class="tb-btn" id="savedBtn">★ Saved (0)</button>
+      <span id="savedTools" style="display:none;gap:8px;">
+        <button type="button" class="tb-btn" id="printBtn">Print list</button>
+        <button type="button" class="tb-btn" id="copyBtn">Copy list</button>
+      </span>
     </div>
-    <p class="count-line" id="countLine"></p>
+    <p class="count-line" id="countLine" role="status" aria-live="polite"></p>
     <div class="applied" id="appliedLine"></div>
+    <div id="aiPicks" aria-live="polite"></div>
     <div id="results"></div>
   </section>
 
@@ -622,8 +652,37 @@ function fmtAmount(min,max){
   if(min == null && max == null) return "See sponsor for amount";
   min = min ?? max;
   max = max ?? min;
+  if(max > min && min < 100) return "Up to $" + max.toLocaleString();
   if(min===max) return "$"+min.toLocaleString();
   return "$"+min.toLocaleString()+" – $"+max.toLocaleString();
+}
+
+const REPORT_EMAIL = "";   // put an address here (for example scholarships@yourdomain.org) to show a "Report a problem" link on every award
+function reportLink(s){
+  if(!REPORT_EMAIL) return "";
+  const subj = encodeURIComponent("Scholarship Finder: problem with " + (s.name||""));
+  return '<a class="apply rep" href="mailto:' + escapeHtml(REPORT_EMAIL) + '?subject=' + subj + '">Report a problem</a>';
+}
+function icsEscape(t){ return String(t||"").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n"); }
+function downloadIcs(s){
+  if(!s.deadline) return;
+  const d = s.deadline.replace(/-/g,"");
+  const nx = new Date(s.deadline + "T00:00:00"); nx.setDate(nx.getDate()+1);
+  const e = nx.getFullYear() + String(nx.getMonth()+1).padStart(2,"0") + String(nx.getDate()).padStart(2,"0");
+  const lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Scholarship Finder//EN","BEGIN:VEVENT",
+    "UID:" + keyOf(s).replace(/[^a-z0-9]/gi,"") + "@scholarship-finder","DTSTAMP:" + todayStr().replace(/-/g,"") + "T000000Z",
+    "DTSTART;VALUE=DATE:" + d,"DTEND;VALUE=DATE:" + e,"SUMMARY:" + icsEscape("Scholarship deadline: " + s.name),
+    "DESCRIPTION:" + icsEscape((/^https?:/i.test(s.application_url||"") ? s.application_url : "") + " Check the sponsor's site to confirm the date."),
+    "BEGIN:VALARM","TRIGGER:-P7D","ACTION:DISPLAY","DESCRIPTION:Scholarship deadline in 7 days","END:VALARM",
+    "BEGIN:VALARM","TRIGGER:-P1D","ACTION:DISPLAY","DESCRIPTION:Scholarship deadline tomorrow","END:VALARM","END:VEVENT","END:VCALENDAR"];
+  const blob = new Blob([lines.join("\r\n")], {type:"text/calendar"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = (s.name||"deadline").replace(/[^a-z0-9]+/gi,"-").slice(0,60) + ".ics";
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function savedListText(){
+  const list = LIVE_DATA.filter(x=>SAVED.has(keyOf(x)));
+  return "My saved scholarships\n\n" + list.map(x=>"- " + x.name + " | " + fmtAmount(x.amount_min,x.amount_max) + " | " + (x.deadline ? (isExpired(x)?"Closed ":"Due ") + fmtDeadline(x.deadline) : "Rolling / no fixed date") + (/^https?:/i.test(x.application_url||"") ? " | " + x.application_url : "")).join("\n");
 }
 
 function linkRow(s){
@@ -662,6 +721,7 @@ function updateSavedBtn(){
   if(!b) return;
   b.textContent = "★ Saved (" + SAVED.size + ")";
   b.classList.toggle("on", SHOW_SAVED);
+  const t = document.getElementById("savedTools"); if(t) t.style.display = SHOW_SAVED ? "inline-flex" : "none";
 }
 
 function todayStr(){
@@ -850,12 +910,13 @@ function refresh(keepLimit){
         <div class="meta">
           <span>${escapeHtml((s.scope||"national").toUpperCase())}${s.eligible_states && s.eligible_states.length ? " · "+escapeHtml(s.eligible_states.join(", ")) : ""}</span>
           ${s.award_type && s.award_type.length ? `<span>${escapeHtml(s.award_type.join(" / "))}</span>` : ''}
-          <span class="${isSoon(s.deadline)?'deadline-soon':''}${isExpired(s)?' tag-expired':''}">${isExpired(s)?'Closed ':'Due '}${fmtDeadline(s.deadline)}</span>
+          <span class="${isSoon(s.deadline)?'deadline-soon':''}${isExpired(s)?' tag-expired':''}">${isExpired(s)?'Closed ':'Due '}${fmtDeadline(s.deadline)}${isExpired(s) && s.recurring !== 'one_time' && s.deadline ? ' · usually reopens each year' : ''}</span>
+          ${s.last_verified_on ? `<span class="verified">✓ Checked ${fmtDeadline(s.last_verified_on)}</span>` : ''}
           ${s.min_gpa ? `<span>Min GPA ${escapeHtml(s.min_gpa)}</span>` : ''}
         </div>
         <p class="desc">${escapeHtml(s.description)}</p>
         ${why}
-        ${linkRow(s)}<button type="button" class="save-btn${saved?' on':''}" data-key="${escapeHtml(k)}">${saved?'★ Saved':'☆ Save'}</button>
+        ${linkRow(s)}${reportLink(s)}<button type="button" class="save-btn${saved?' on':''}" data-key="${escapeHtml(k)}" aria-pressed="${saved?'true':'false'}">${saved?'★ Saved':'☆ Save'}</button>${s.deadline && !isExpired(s) ? `<button type="button" class="save-btn cal-btn" data-key="${escapeHtml(k)}" aria-label="Add the ${escapeHtml(s.name)} deadline to my calendar">＋ Calendar</button>` : ''}
       </div>
       <div class="amount-col">${fmtAmount(s.amount_min,s.amount_max)}</div>
     </div>`;
@@ -870,12 +931,20 @@ document.getElementById("results").addEventListener("click", e=>{
   const b = e.target.closest && e.target.closest(".save-btn");
   if(!b) return;
   const k = b.getAttribute("data-key");
+  if(b.classList.contains("cal-btn")){ const it = LIVE_DATA.find(x=>keyOf(x)===k); if(it) downloadIcs(it); return; }
   if(SAVED.has(k)) SAVED.delete(k); else SAVED.add(k);
   saveSaved();
   if(SHOW_SAVED) refresh(true);
-  else { const on = SAVED.has(k); b.classList.toggle("on", on); b.textContent = on ? "★ Saved" : "☆ Save"; updateSavedBtn(); }
+  else { const on = SAVED.has(k); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on?"true":"false"); b.textContent = on ? "★ Saved" : "☆ Save"; updateSavedBtn(); }
 });
 document.getElementById("hideExpired").addEventListener("change", ()=>refresh());
+document.getElementById("printBtn").addEventListener("click", ()=>window.print());
+document.getElementById("copyBtn").addEventListener("click", ()=>{
+  const btn = document.getElementById("copyBtn"), txt = savedListText();
+  const done = ()=>{ btn.textContent = "Copied"; setTimeout(()=>{ btn.textContent = "Copy list"; }, 1800); };
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done, ()=>{ window.prompt("Copy your list:", txt); }); }
+  else window.prompt("Copy your list:", txt);
+});
 document.getElementById("closeQuick").addEventListener("change", ()=>{
   document.getElementById("closeCustom").style.display = document.getElementById("closeQuick").value==="custom" ? "inline-flex" : "none";
   if(document.getElementById("closeQuick").value && document.getElementById("sortBy").value==="best") document.getElementById("sortBy").value="deadline";
@@ -889,6 +958,40 @@ document.getElementById("savedBtn").addEventListener("click", ()=>{
   refresh();
   if(SHOW_SAVED) document.getElementById("results").scrollIntoView({behavior:"smooth", block:"start"});
 });
+
+const AI_ENABLED = true;   // set to false to turn the AI picks box off
+let AI_TOKEN = 0;
+function clearAi(){ AI_TOKEN++; const b = document.getElementById("aiPicks"); if(b) b.innerHTML = ""; }
+async function requestAiPicks(list, prof){
+  clearAi();
+  const box = document.getElementById("aiPicks");
+  if(!AI_ENABLED || !box || (prof.bio||"").trim().length < 15) return;
+  let pool = list.filter(s=>s._m.tier==="best" && !isExpired(s)).sort((a,b)=>b._m.score-a._m.score);
+  if(pool.length < 8) pool = pool.concat(list.filter(s=>s._m.tier==="open" && !isExpired(s)).sort((a,b)=>b._m.score-a._m.score)).slice(0,30);
+  pool = pool.slice(0,30);
+  if(pool.length < 3) return;
+  const token = ++AI_TOKEN;
+  box.innerHTML = '<div class="ai-box"><h4>Top picks for you</h4><p class="ai-sub">Reading your description and choosing the best fits…</p></div>';
+  const body = {
+    profile: {bio: prof.bio, major: prof.major, state: prof.state, gpa: prof.gpa, levels: prof.levels, groups: prof.groups},
+    candidates: pool.map((s,i)=>({n:i+1, name:s.name, amount:fmtAmount(s.amount_min,s.amount_max), due:s.deadline||"rolling", desc:s.description||""}))
+  };
+  try{
+    const ctl = new AbortController(); const to = setTimeout(()=>ctl.abort(), 20000);
+    const r = await fetch(SUPABASE_URL + "/functions/v1/ai-rank", {method:"POST", signal:ctl.signal,
+      headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+SUPABASE_ANON_KEY}, body:JSON.stringify(body)});
+    clearTimeout(to);
+    if(token !== AI_TOKEN) return;
+    if(!r.ok) throw new Error(String(r.status));
+    const data = await r.json();
+    const picks = (data.picks||[]).map(p=>({s:pool[p.n-1], why:p.reason})).filter(x=>x.s);
+    if(!picks.length) throw new Error("empty");
+    box.innerHTML = '<div class="ai-box"><h4>Top picks for you</h4><p class="ai-sub">Chosen by AI from your best matches, based on what you wrote. Always check the sponsor’s page before you apply.</p>' +
+      picks.map(x=>'<div class="ai-item"><b>' + escapeHtml(x.s.name) + '</b><div class="ai-why">' + escapeHtml(x.why) + '</div><div class="ai-meta">' + escapeHtml(fmtAmount(x.s.amount_min,x.s.amount_max)) + ' · ' + (x.s.deadline ? 'Due ' + escapeHtml(fmtDeadline(x.s.deadline)) : 'Rolling / no fixed date') + '</div>' + linkRow(x.s) + '</div>').join("") + '</div>';
+  }catch(e){
+    if(token === AI_TOKEN) box.innerHTML = "";   // quietly fall back to the normal list
+  }
+}
 
 function runMatch(){
   const bioText = document.getElementById("bio").value;
@@ -965,6 +1068,8 @@ function runMatch(){
   MATCH_NOTE = "";
   document.getElementById("tierView").value = ((myFields.length || extra.length) && tc.best >= 10) ? "best" : "open";
   renderResults(out);
+  requestAiPicks(out, {bio:bioText, major:document.getElementById("major").value, state:state ? STATE_LABEL[state] : "", gpa:gpa||"",
+    levels:levels.join(", "), groups:ids.map(i=>GROUP_LABEL[i]||i).join(", ")});
   document.getElementById("results").scrollIntoView({behavior:"smooth", block:"start"});
 }
 
@@ -1013,7 +1118,7 @@ function runBrowse(){
     }
     return true;
   });
-  SHOW_SAVED = false; BASE_TIERED = false; MATCH_NOTE = ""; APPLIED_HTML = "";
+  SHOW_SAVED = false; BASE_TIERED = false; MATCH_NOTE = ""; clearAi(); APPLIED_HTML = "";
   renderResults(filtered);
   document.getElementById("results").scrollIntoView({behavior:"smooth", block:"start"});
 }
@@ -1074,7 +1179,7 @@ function setMode(mode){
   document.getElementById("matchPanel").style.display = mode==="match" ? "block" : "none";
   document.getElementById("browsePanel").style.display = mode==="browse" ? "block" : "none";
   document.getElementById("adminPanel").style.display = mode==="admin" ? "block" : "none";
-  SHOW_SAVED = false; BASE_LIST = []; BASE_TIERED = false; MATCH_NOTE = ""; APPLIED_HTML = "";
+  SHOW_SAVED = false; BASE_LIST = []; BASE_TIERED = false; MATCH_NOTE = ""; clearAi(); APPLIED_HTML = "";
   document.getElementById("appliedLine").innerHTML = "";
   document.getElementById("results").innerHTML = "";
   document.getElementById("countLine").textContent = "";
@@ -1089,7 +1194,7 @@ document.getElementById("modeAdminBtn").addEventListener("click", ()=>setMode("a
   document.getElementById("countLine").textContent = "Loading scholarships…";
   const data = await loadScholarships();
   updateBanner();
-  BASE_TIERED = false; MATCH_NOTE = "";
+  BASE_TIERED = false; MATCH_NOTE = ""; clearAi();
   buildIdf();
   renderHero();
   renderResults(data);
