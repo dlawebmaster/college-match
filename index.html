@@ -479,6 +479,20 @@
           <option value="all">Everything, even awards that may not apply</option>
         </select>
       </label>
+      <label>Closing
+        <select id="closeQuick">
+          <option value="">Any time</option>
+          <option value="14">Next 14 days</option>
+          <option value="30">Next 30 days</option>
+          <option value="60">Next 60 days</option>
+          <option value="90">Next 90 days</option>
+          <option value="custom">Pick dates…</option>
+        </select>
+      </label>
+      <span id="closeCustom" style="display:none;align-items:center;gap:6px;">
+        <label>From <input type="date" id="closeFrom"></label>
+        <label>To <input type="date" id="closeTo"></label>
+      </span>
       <button type="button" class="tb-btn" id="savedBtn">★ Saved (0)</button>
     </div>
     <p class="count-line" id="countLine"></p>
@@ -603,7 +617,7 @@ function isSoon(d){
   return diff > 0 && diff < 1000*60*60*24*45; // within 45 days
 }
 function fmtAmount(min,max){
-  if(min == null && max == null) return "Amount varies";
+  if(min == null && max == null) return "See sponsor for amount";
   min = min ?? max;
   max = max ?? min;
   if(min===max) return "$"+min.toLocaleString();
@@ -651,6 +665,17 @@ function updateSavedBtn(){
 function todayStr(){
   const d = new Date();
   return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+}
+function addDays(n){ const d=new Date(); d.setDate(d.getDate()+n); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function closeRange(){
+  const q = document.getElementById("closeQuick").value;
+  if(!q) return null;
+  if(q==="custom"){
+    const f = document.getElementById("closeFrom").value, t = document.getElementById("closeTo").value;
+    if(!f && !t) return null;
+    return {from: f || todayStr(), to: t || "9999-12-31"};
+  }
+  return {from: todayStr(), to: addDays(parseInt(q,10))};
 }
 function isExpired(s){ return !!(s.deadline && s.deadline < todayStr()); }
 
@@ -780,7 +805,13 @@ function refresh(keepLimit){
     const view = document.getElementById("tierView").value;
     list = list.filter(s => view==="all" ? true : view==="best" ? s._m.tier==="best" : s._m.tier!=="maybe");
   }
-  const hide = document.getElementById("hideExpired").checked;
+  const cr = closeRange();
+  let noDateN = 0;
+  if(cr){
+    noDateN = list.filter(s=>!s.deadline).length;
+    list = list.filter(s=>s.deadline && s.deadline >= cr.from && s.deadline <= cr.to);
+  }
+  const hide = document.getElementById("hideExpired").checked && !cr;
   const hiddenN = hide ? list.filter(isExpired).length : 0;
   if(hide) list = list.filter(s=>!isExpired(s));
   const saveTier = BASE_TIERED; if(SHOW_SAVED) BASE_TIERED = false;
@@ -790,11 +821,12 @@ function refresh(keepLimit){
   let line = (SHOW_SAVED ? "Saved: " : (MATCH_NOTE || "")) + n.toLocaleString() + (n===1 ? " scholarship" : " scholarships");
   if(n > RENDER_LIMIT) line += " (showing first " + RENDER_LIMIT + ")";
   if(hiddenN) line += " · " + hiddenN.toLocaleString() + " past-deadline hidden";
+  if(cr) line += " · closing " + fmtDeadline(cr.from) + " to " + fmtDeadline(cr.to) + (noDateN ? " · " + noDateN.toLocaleString() + " with no fixed date not shown" : "");
   count.textContent = line;
   if(n===0){
     el.innerHTML = '<div class="empty">' + (SHOW_SAVED
       ? 'Nothing saved yet. Tap “☆ Save” on any scholarship to keep it here.'
-      : (hiddenN ? 'Everything that matched has a deadline that already passed. Untick “Hide expired” to see them, or loosen a filter.'
+      : (cr ? 'Nothing closes in that window. Try a longer range or “Any time”.' : hiddenN ? 'Everything that matched has a deadline that already passed. Untick “Hide expired” to see them, or loosen a filter.'
                  : 'No scholarships matched. Try removing a level or the keyword, or switch “Show” to include awards that may not apply.')) + '</div>';
     return;
   }
@@ -841,6 +873,12 @@ document.getElementById("results").addEventListener("click", e=>{
   else { const on = SAVED.has(k); b.classList.toggle("on", on); b.textContent = on ? "★ Saved" : "☆ Save"; updateSavedBtn(); }
 });
 document.getElementById("hideExpired").addEventListener("change", ()=>refresh());
+document.getElementById("closeQuick").addEventListener("change", ()=>{
+  document.getElementById("closeCustom").style.display = document.getElementById("closeQuick").value==="custom" ? "inline-flex" : "none";
+  if(document.getElementById("closeQuick").value && document.getElementById("sortBy").value==="best") document.getElementById("sortBy").value="deadline";
+  refresh();
+});
+["closeFrom","closeTo"].forEach(id=>document.getElementById(id).addEventListener("change", ()=>refresh()));
 document.getElementById("sortBy").addEventListener("change", ()=>refresh());
 document.getElementById("tierView").addEventListener("change", ()=>refresh());
 document.getElementById("savedBtn").addEventListener("click", ()=>{
