@@ -696,9 +696,18 @@ function prep(s){
   s._states = STATE_RES.filter(x=>x[1].test(t)).map(x=>x[0]);
   const g = t.match(/(?:minimum|min\.?|at least|gpa of|gpa)\s*(?:cumulative\s*)?(?:gpa\s*)?(?:of\s*)?(\d\.\d{1,2})/) || t.match(/(\d\.\d{1,2})\s*(?:or higher\s*)?(?:cumulative\s*)?gpa/);
   s._gpa = g ? parseFloat(g[1]) : null;
+  s._stems = new Set((t.match(/[a-z][a-z'-]{2,}/g)||[]).map(termStem).filter(x=>x.length>=3));
 }
 
-const BIO_STOP = new Set("i am a an the and or of in at to for my me im i'm is are was be with from on as it this that who have has had student major majors studying study want looking scholarship scholarships college university school senior junior sophomore freshman year gpa high undergrad undergraduate graduate grad currently going plan planning interested about get find any some more very really also like love work working level describe yourself texas".split(" "));
+// how rare each word is across all awards (rare words say more about a match than common ones)
+let IDF = {};
+function buildIdf(){
+  const df = {}; LIVE_DATA.forEach(s=>{ if(s._stems) s._stems.forEach(w=>{ df[w] = (df[w]||0)+1; }); });
+  const N = Math.max(LIVE_DATA.length,1); IDF = {};
+  Object.keys(df).forEach(w=>{ IDF[w] = Math.log(N/df[w]); });
+}
+
+const BIO_STOP = new Set("i am a an the and or of in at to for my me im i'm is are was be with from on as it this that who have has had student major majors studying study want looking scholarship scholarships college university school senior junior sophomore freshman year gpa high undergrad undergraduate graduate grad currently going plan planning interested about get find any some more very really also like love work working level describe yourself texas become becoming building build builds want wants help helping helps people community communities future career careers goal goals passionate enjoy enjoys interest interested believe make making take taking need needs would could one two many often always never just into over than then them their they what when where which while will been being both each few most other our out own same such too well".split(" "));
 
 function parseBio(text){
   const out = {};
@@ -856,7 +865,10 @@ function runMatch(){
   const profText = (majorText + " " + bioText).toLowerCase();
   const myFields = Object.keys(FIELD_RE).filter(k=>FIELD_RE[k].test(profText));
   // leftover words that aren't covered by a field (e.g. "pharmacist" is, "lighthouse" isn't)
-  const extra = (parsed.terms||[]).concat(majorText.match(/[a-z]{3,}/g)||[]).filter(w=>!Object.keys(FIELD_RE).some(k=>FIELD_RE[k].test(w))).map(termStem).filter(t=>t.length>=4);
+  const stemWord = {};
+  const myStems = [...new Set((parsed.terms||[]).concat(majorText.match(/[a-z]{3,}/g)||[]).filter(w=>!BIO_STOP.has(w)).map(w=>{ const t = termStem(w); if(!stemWord[t]) stemWord[t] = w; return t; }).filter(t=>t.length>=3))];
+  const unknownWords = myStems.filter(t=>!IDF[t]).map(t=>stemWord[t]);
+  const extra = myStems.filter(t=>IDF[t]);   // words that appear in at least one award
 
   const ex = {level:0, gpa:0, keyword:0, type:0};
   SHOW_SAVED = false;
@@ -874,8 +886,12 @@ function runMatch(){
     if(levels.length && lv.length){ score += 1; why.push({t:"Level: " + levels.filter(l=>lv.includes(l)).map(l=>({high_school:"high school",undergrad:"undergrad",grad:"graduate",associate:"associate",vocational:"vocational",professional:"professional"}[l])).join(", ")}); }
     const fieldHits = myFields.filter(f=>s._fields.includes(f));
     fieldHits.forEach(f=>{ score += 3; why.push({t:"Field: " + FIELD_LABEL[f]}); });
-    const extraHits = extra.filter(t=>s._t.indexOf(t) >= 0);
-    if(extraHits.length){ score += 2*extraHits.length; why.push({t:"Mentions: " + extraHits.slice(0,3).join(", ")}); }
+    const extraHits = extra.filter(t=>s._stems.has(t));
+    if(extraHits.length){
+      const ts = extraHits.reduce((a,t)=>a+IDF[t],0);
+      score += ts;
+      why.push({t:"Your words: " + extraHits.slice(0,4).map(t=>stemWord[t]).join(", ")});
+    }
     if(state){
       if((s.eligible_states||[]).includes(state) || s._states.includes(state)){ score += 3; why.push({t:"State: " + STATE_LABEL[state]}); }
       else if(s._states.length){ tier = "maybe"; why.push({t:"Mentions " + s._states.slice(0,2).map(x=>STATE_LABEL[x]).join(", ") + " — may be for residents there", warn:true}); }
@@ -896,14 +912,15 @@ function runMatch(){
   bits.push(levels.length ? "Level: " + levels.map(l=>({high_school:"high school",undergrad:"undergrad",grad:"graduate",associate:"associate",vocational:"vocational",professional:"professional"}[l])).join(" or ") : "Level: any");
   bits.push(gpa ? "GPA " + gpa : "GPA: not given");
   bits.push(state ? "State: " + STATE_LABEL[state] : "State: any");
-  bits.push(myFields.length || extra.length ? "Interests: " + myFields.map(f=>FIELD_LABEL[f]).concat(extra.slice(0,3)).join(", ") : "Interests: none given");
+  bits.push(myFields.length || extra.length ? "Interests: " + myFields.map(f=>FIELD_LABEL[f]).concat(extra.slice(0,4).map(t=>stemWord[t])).join(", ") : "Interests: none given");
   bits.push(ids.length ? "About you: " + ids.length + " selected" : "About you: none selected");
   const exTotal = ex.level + ex.gpa + ex.keyword + ex.type;
   APPLIED_HTML = "<strong>Applied:</strong> " + escapeHtml(bits.join(" · ")) + "<br>" +
-    "<strong>Left out:</strong> " + exTotal.toLocaleString() + " awards (" +
-    [ex.level && ex.level.toLocaleString() + " wrong level", ex.gpa && ex.gpa.toLocaleString() + " need a higher GPA", ex.keyword && ex.keyword.toLocaleString() + " don't mention “" + escapeHtml(keyword) + "”", ex.type && ex.type.toLocaleString() + " other award type"].filter(Boolean).join(", ") + ")" +
+    (exTotal ? "<strong>Left out:</strong> " + exTotal.toLocaleString() + " awards (" +
+    [ex.level && ex.level.toLocaleString() + " wrong level", ex.gpa && ex.gpa.toLocaleString() + " need a higher GPA", ex.keyword && ex.keyword.toLocaleString() + " don't mention “" + escapeHtml(keyword) + "”", ex.type && ex.type.toLocaleString() + " other award type"].filter(Boolean).join(", ") + ")" : "<strong>Left out:</strong> nothing yet — add a level, GPA or award type to narrow further.") +
     (tc.maybe ? " · " + tc.maybe.toLocaleString() + " more may not apply (other states or specific groups) — hidden unless you change “Show”." : "") +
-    (!myFields.length && !extra.length ? "<br>Tip: type a major or interest to get a short list of best matches." : "");
+    (unknownWords.length ? "<br>Words from your description that no listing mentions: " + escapeHtml(unknownWords.slice(0,6).join(", ")) + "." : "") +
+    (!myFields.length && !extra.length ? "<br>Tip: describe your major, interests or goals to get a short list of best matches." : "");
   MATCH_NOTE = "";
   document.getElementById("tierView").value = ((myFields.length || extra.length) && tc.best >= 10) ? "best" : "open";
   renderResults(out);
@@ -1032,6 +1049,7 @@ document.getElementById("modeAdminBtn").addEventListener("click", ()=>setMode("a
   const data = await loadScholarships();
   updateBanner();
   BASE_TIERED = false; MATCH_NOTE = "";
+  buildIdf();
   renderHero();
   renderResults(data);
 })();
