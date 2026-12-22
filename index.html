@@ -658,7 +658,7 @@ function fmtAmount(min,max){
 }
 
 const SEED_VERIFIED_DATE = "2026-08-12";   // the import date stamped on every row; only later dates mean a person checked the award
-const REPORT_EMAIL = "";   // put an address here (for example scholarships@yourdomain.org) to show a "Report a problem" link on every award
+const REPORT_EMAIL = "info@dlaguideright.org";   // put an address here (for example scholarships@yourdomain.org) to show a "Report a problem" link on every award
 function reportLink(s){
   if(!REPORT_EMAIL) return "";
   const subj = encodeURIComponent("Scholarship Finder: problem with " + (s.name||""));
